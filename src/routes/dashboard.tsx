@@ -16,7 +16,8 @@ import type { Tables } from "@/integrations/supabase/types";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { InvestmentDialog } from "@/components/InvestmentDialog";
 
-type Investment = Tables<"investments">;
+import { useAuth } from "@/integrations/firebase/AuthContext";
+import { getInvestments, deleteInvestment, type Investment } from "@/lib/investments";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -30,8 +31,9 @@ export const Route = createFileRoute("/dashboard")({
 
 function Dashboard() {
   const navigate = useNavigate();
-  const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string>("");
+  const { user, loading: authLoading, logout } = useAuth();
+  const userId = user?.uid ?? null;
+  const userEmail = user?.email ?? user?.displayName ?? "";
   const [investments, setInvestments] = useState<Investment[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -39,30 +41,22 @@ function Dashboard() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (!session) navigate({ to: "/auth" });
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) {
-        navigate({ to: "/auth" });
-        return;
-      }
-      setUserId(data.session.user.id);
-      setUserEmail(data.session.user.email ?? "");
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [navigate]);
+    if (!authLoading && !user) {
+      navigate({ to: "/auth" });
+    }
+  }, [authLoading, user, navigate]);
 
   const load = async () => {
     if (!userId) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from("investments")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) toast.error(error.message);
-    else setInvestments(data ?? []);
-    setLoading(false);
+    try {
+      const data = await getInvestments(userId);
+      setInvestments(data);
+    } catch (err) {
+      toast.error("Failed to load investments");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { if (userId) load(); }, [userId]);
@@ -76,18 +70,19 @@ function Dashboard() {
   }, [investments]);
 
   const handleDelete = async () => {
-    if (!deleteId) return;
-    const { error } = await supabase.from("investments").delete().eq("id", deleteId);
-    if (error) toast.error(error.message);
-    else {
+    if (!deleteId || !userId) return;
+    try {
+      await deleteInvestment(userId, deleteId);
       toast.success("Investment deleted");
       load();
+    } catch (err) {
+      toast.error("Failed to delete investment");
     }
     setDeleteId(null);
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await logout();
     navigate({ to: "/" });
   };
 

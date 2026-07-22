@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useEffect } from "react";
+import { useAuth } from "@/integrations/firebase/AuthContext";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, LineChart, ShieldCheck, Wallet } from "lucide-react";
 
@@ -16,16 +16,15 @@ export const Route = createFileRoute("/")({
 
 function Landing() {
   const navigate = useNavigate();
-  const [checking, setChecking] = useState(true);
+  const { user, loading } = useAuth();
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard" });
-      else setChecking(false);
-    });
-  }, [navigate]);
+    if (user) {
+      navigate({ to: "/dashboard" });
+    }
+  }, [user, navigate]);
 
-  if (checking) return <div className="min-h-screen bg-background" />;
+  if (loading) return <div className="min-h-screen bg-background" />;
 
   return (
     <div className="min-h-screen bg-background text-foreground">

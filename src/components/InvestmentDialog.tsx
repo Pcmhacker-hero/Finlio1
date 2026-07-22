@@ -4,11 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { addInvestment, updateInvestment, type Investment } from "@/lib/investments";
 import { toast } from "sonner";
-import type { Tables } from "@/integrations/supabase/types";
-
-type Investment = Tables<"investments">;
 
 const TYPES = ["Mutual Fund", "Stock", "ETF", "Bond", "Crypto", "Real Estate", "Gold", "Other"];
 
@@ -50,11 +47,15 @@ export function InvestmentDialog({ open, onOpenChange, investment, userId, onSav
         current_value: Number(current),
         purchase_date: purchaseDate,
       };
-      const { error } = isEdit
-        ? await supabase.from("investments").update(payload).eq("id", investment!.id)
-        : await supabase.from("investments").insert({ ...payload, user_id: userId });
-      if (error) throw error;
-      toast.success(isEdit ? "Investment updated" : "Investment added");
+
+      if (isEdit && investment) {
+        await updateInvestment(userId, investment.id, payload);
+        toast.success("Investment updated");
+      } else {
+        await addInvestment(userId, payload);
+        toast.success("Investment added");
+      }
+
       onSaved();
       onOpenChange(false);
     } catch (err) {
